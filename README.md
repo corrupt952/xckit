@@ -27,24 +27,23 @@ CLI tool for managing Xcode String Catalogs (.xcstrings).
 go install github.com/corrupt952/xckit@latest
 ```
 
-### GitHub Releases
-
-Download a prebuilt binary from the [Releases](https://github.com/corrupt952/xckit/releases) page.
-
-### Nix
+### mise
 
 ```bash
-# Run without installing (builds current main)
-nix run github:corrupt952/xckit -- --help
-
-# Install into your profile
-nix profile install github:corrupt952/xckit
-
-# Pin to a release tag (v0.2.1 or later) or any commit
-nix profile install github:corrupt952/xckit/v0.2.1
+mise use -g github:corrupt952/xckit
 ```
 
-Builds from source; `xckit version` reports the commit hash the build came from. Prebuilt binaries from [Releases](https://github.com/corrupt952/xckit/releases) report the semver tag instead.
+mise checks the download against the digest GitHub reports for the release asset and verifies its GitHub artifact attestation.
+
+### GitHub Releases
+
+Download a prebuilt binary from the [Releases](https://github.com/corrupt952/xckit/releases) page. Archives from v0.2.2 onward carry a build provenance attestation; verify one with the GitHub CLI before installing it:
+
+```bash
+gh attestation verify --repo corrupt952/xckit xckit_0.3.1_linux_arm64.tar.gz
+```
+
+Archives are named `xckit_<version>_<os>_<arch>.tar.gz`, where `<os>` is `linux` or `darwin` and `<arch>` is `amd64` or `arm64`. Prebuilt binaries report the semver tag from `xckit version`; a binary from `make build` reports the version Go derives from git.
 
 ### Build from source
 
@@ -327,17 +326,9 @@ It covers the full workflow: inspect keys, set translations including plural and
 
 ## Development
 
-### Environment setup (Nix)
+### Environment setup
 
-A [Nix flake](flake.nix) provides Go, gopls, gotools, golangci-lint, and goreleaser.
-
-```bash
-# With direnv (recommended)
-direnv allow
-
-# Without direnv
-nix develop
-```
+[mise](https://mise.jdx.dev) provides `go`, `golangci-lint`, and `goreleaser` at the versions pinned in [`mise.toml`](mise.toml); run `mise install` once in the checkout. [`mise.lock`](mise.lock) records each tool's checksum and provenance, and CI and releases install from it.
 
 ### Running tests
 
