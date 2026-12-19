@@ -47,9 +47,5 @@ go.work
 
 .claude/worktrees
 
-# Nix / direnv
-.direnv/
-result
-
 # GoReleaser
 dist/

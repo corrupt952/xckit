@@ -9,16 +9,42 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: write
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Take the version from the tag and check it is on main and passed CI
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "the tag $TAG is not vMAJOR.MINOR.PATCH"; exit 1; }
+          status=$(gh api "repos/$REPOSITORY/compare/$COMMIT...main" --jq .status)
+          [[ "$status" == ahead || "$status" == identical ]] || { echo "$TAG is not on main ($status)"; exit 1; }
+          ci=$(gh api "repos/$REPOSITORY/commits/$COMMIT/check-runs?check_name=CI%20Result" --jq '[.check_runs[].conclusion] | first // "none"')
+          [[ "$ci" == success ]] || { echo "CI on $COMMIT is not green ($ci)"; exit 1; }
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
   goreleaser:
-    runs-on: ubuntu-latest
+    name: Release
+    needs: plan
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: write
@@ -30,31 +56,33 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          go-version: '1.27.5'
-          # A tag-triggered release build is a poor fit for the module/build
-          # cache: it runs once per tag and is exactly the kind of workflow
-          # cache-poisoning attacks target.
+          version: 2026.12.9
           cache: false
 
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          # A semver range instead of "latest" so a GoReleaser major bump
-          # can't silently change release behavior underneath a tag push.
-          version: "~> v2"
-          args: release --clean
+      - name: Build a draft release
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check the binary reports the tag's version
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          binary=$(jq -r '.[] | select(.type == "Binary" and .goos == "linux" and .goarch == "amd64") | .path' dist/artifacts.json)
+          [[ -x "$binary" ]] || { echo "no linux/amd64 binary in dist/artifacts.json"; exit 1; }
+          reported=$("$binary" version)
+          [[ "$reported" == "$VERSION" ]] || { echo "the binary reports '$reported', not $VERSION"; exit 1; }
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          # subject-path expands globs; subject-checksums does not — a value
-          # that is not an existing file is parsed as literal checksums
-          # content, so "dist/*_checksums.txt" resolved to zero subjects while
-          # the step still reported success. The archives carry the same names
-          # and digests the checksums file lists, and a glob that matches
-          # nothing fails the step instead of attesting nothing.
           subject-path: dist/*.tar.gz
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --draft=false

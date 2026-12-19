@@ -12,6 +12,11 @@ builds:
       - amd64
       - arm64
 
+release:
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto
+
 changelog:
   use: github
   groups:
