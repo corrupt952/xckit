@@ -1,0 +1,6 @@
+min_version = "2026.7.12"
+
+[tools]
+go = "1.27.5"
+"aqua:golangci/golangci-lint" = "2.16.0"
+"aqua:goreleaser/goreleaser" = "2.20.6"
