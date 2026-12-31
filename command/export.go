@@ -86,7 +86,6 @@ func writeCSV(w io.Writer, xc *xcstrings.XCStrings) error {
 	rows := buildRows(xc, langs)
 
 	writer := csv.NewWriter(w)
-	defer writer.Flush()
 
 	// Write header
 	header := []string{"key", "comment", "shouldTranslate"}
@@ -112,7 +111,8 @@ func writeCSV(w io.Writer, xc *xcstrings.XCStrings) error {
 		}
 	}
 
-	return nil
+	writer.Flush()
+	return writer.Error()
 }
 
 // buildLanguageOrder returns languages with source language first, then others alphabetically.
