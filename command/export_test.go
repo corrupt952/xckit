@@ -3,11 +3,14 @@ package command
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/corrupt952/xckit/helper/test"
 	"github.com/corrupt952/xckit/xcstrings"
@@ -479,6 +482,14 @@ func TestExportCommand_Execute_MultipleKeysSorted(t *testing.T) {
 	}
 	if !strings.HasPrefix(lines[3], "zebra,") {
 		t.Errorf("third data row should be zebra, got: %q", lines[3])
+	}
+}
+
+func TestWriteCSV_FlushError(t *testing.T) {
+	xc := &xcstrings.XCStrings{SourceLanguage: "en"}
+	err := writeCSV(iotest.ErrWriter(io.ErrClosedPipe), xc)
+	if !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("expected flush error, got %v", err)
 	}
 }
 
